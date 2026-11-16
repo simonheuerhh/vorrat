@@ -6,6 +6,6 @@
 // Solange hier nichts eingetragen ist, läuft die App im Demo-Modus:
 // Daten bleiben dann nur auf dem jeweiligen Handy.
 window.VORRAT_CONFIG = {
-  supabaseUrl: "",      // z. B. "https://abcdefgh.supabase.co"
-  supabaseAnonKey: ""   // langer Schlüssel, beginnt meist mit "eyJ"
+  supabaseUrl: "https://pvbbyxbrgjhhnjynrkwb.supabase.co",
+  supabaseAnonKey: "sb_publishable_slZZ0ywquBo8rC-Z2fAhew_HLqH40WO"
 };
