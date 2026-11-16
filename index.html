@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vorratskammer</title>
+<meta name="theme-color" content="#F2F5F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1513" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Vorrat">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* Layout: eine Spalte fürs Handy — Suche + Ortsfilter oben, Liste nach Lagerort, feste Einlagern-Leiste unten, Eingabe und Details als Bottom-Sheets. */
+:root{
+  --bg:#F2F5F4; --surface:#FFFFFF; --fg:#16211E; --muted:#5E6E69; --line:#DCE4E1;
+  --accent:#0E6B5A; --accent-fg:#FFFFFF; --accent-soft:#DDEFEA;
+  --warn:#9A5B00; --warn-soft:#FBEBD0; --bad:#B3261E; --bad-soft:#FBE0DD; --ok:#2F6B3A; --ok-soft:#E2F0E3;
+  --loc-k:#2D7FB8; --loc-f:#5B5FC7; --loc-r:#8A6A3B; --loc-s:#3E8A64;
+  --shadow:0 -6px 24px rgba(22,33,30,.08);
+  --f-display:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;
+  --f-body:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0E1513; --surface:#17201D; --fg:#E4ECE9; --muted:#93A39E; --line:#26332F;
+  --accent:#4FC2A8; --accent-fg:#06231C; --accent-soft:#183A32;
+  --warn:#F0B35A; --warn-soft:#3A2B12; --bad:#FF8A80; --bad-soft:#3D1A17; --ok:#86C994; --ok-soft:#183020;
+  --loc-k:#6DB3E6; --loc-f:#A3A6F5; --loc-r:#D0AE79; --loc-s:#7CC9A1;
+  --shadow:0 -6px 24px rgba(0,0,0,.4); color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-top:calc(16px + env(safe-area-inset-top, 0px));padding-bottom:calc(110px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--f-display);font-weight:700;font-size:28px;margin:0;letter-spacing:-.01em}
+h2{font-family:var(--f-display);font-weight:650;font-size:18px;margin:0;display:flex;align-items:center;gap:8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top-right{display:flex;align-items:center;gap:10px}
+.meta{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.icon-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;width:38px;height:38px;font-size:18px;display:grid;place-items:center}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.search{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:16px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.wrapchips{flex-wrap:wrap;overflow:visible}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:500;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.chip .n{font-variant-numeric:tabular-nums;opacity:.7}
+.fav{background:var(--accent-soft);border-color:transparent}
+.dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.alert{background:var(--warn-soft);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.alert b{font-weight:600}
+.alert .list{display:flex;flex-wrap:wrap;gap:6px}
+.alert .list button{border:0;background:var(--surface);border-radius:8px;padding:4px 10px;font-size:14px}
+.group{display:flex;flex-direction:column;gap:8px}
+.group .count{color:var(--muted);font-weight:500;font-size:14px;font-family:var(--f-body)}
+.list{display:flex;flex-direction:column;gap:18px}
+.rows{background:var(--surface);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;min-height:56px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .main{flex:1;min-width:0;border:0;background:none;text-align:left;padding:10px 0;display:flex;flex-direction:column;gap:1px}
+.row .name{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .sub{font-size:13px;color:var(--muted)}
+.pill{font-size:13px;font-weight:600;padding:4px 9px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.soon{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.use{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-width:52px;height:40px;font-size:14px;font-weight:600}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.empty b{color:var(--fg);font-family:var(--f-display);font-size:18px}
+.banner{font-size:14px;border-radius:12px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));background:var(--bg);box-shadow:var(--shadow);display:flex;justify-content:center;z-index:5}
+.primary{width:100%;max-width:608px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-fg);font-weight:600;font-size:17px;padding:15px}
+.primary:disabled{opacity:.45}
+/* Login */
+.login{max-width:420px;margin:0 auto;min-height:100vh;padding:calc(48px + env(safe-area-inset-top,0px)) max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));display:flex;flex-direction:column;gap:16px}
+.login p{margin:0;color:var(--muted)}
+.input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:16px}
+.err{color:var(--bad);font-size:14px;min-height:1.2em}
+/* Sheets */
+.scrim{position:fixed;inset:0;background:rgba(10,16,14,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;max-height:92dvh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px))}
+.sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));display:flex;flex-direction:column;gap:14px}
+.sheet-foot{padding:12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));border-top:1px solid var(--line);display:flex;gap:10px}
+.x{border:0;background:var(--surface);border-radius:999px;width:36px;height:36px;font-size:18px;line-height:1}
+textarea{width:100%;min-height:88px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:17px;resize:vertical}
+.hint{font-size:13px;color:var(--muted)}
+.label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:8px}
+.prow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 12px;border-top:1px solid var(--line);align-items:center}
+.prow:first-child{border-top:0}
+.prow .pname{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .ctrl{grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sel,.date{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 10px;font-size:15px;min-height:36px}
+.date{max-width:180px}
+.flag{font-size:12px;color:var(--warn)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.danger{flex:1;border:0;border-radius:14px;background:var(--bad-soft);color:var(--bad);font-weight:600;padding:14px;font-size:16px}
+.ghost{flex:1;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-weight:600;padding:14px;font-size:16px}
+.stepper{display:flex;align-items:center;gap:12px}
+.stepper button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:20px}
+.stepper output{min-width:80px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom, 0px));background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;gap:14px;align-items:center;z-index:30;font-size:15px;max-width:calc(100% - 32px)}
+.toast button{border:0;background:none;color:var(--accent-soft);font-weight:600;padding:4px}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+<section id="loginView" class="login" hidden>
+  <h1>Vorratskammer</h1>
+  <p>Melde dich mit der E-Mail-Adresse und dem Passwort an, die für euren Haushalt angelegt wurden.</p>
+  <form id="loginForm" class="field">
+    <label class="label" for="email">E-Mail</label>
+    <input class="input" id="email" type="email" autocomplete="username" required>
+    <label class="label" for="password">Passwort</label>
+    <input class="input" id="password" type="password" autocomplete="current-password" required>
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="primary" type="submit" id="loginBtn">Anmelden</button>
+  </form>
+</section>
+
+<main id="appView" hidden>
+  <div class="wrap">
+    <div class="top">
+      <h1>Vorratskammer</h1>
+      <div class="top-right"><span class="meta" id="meta">Lade …</span><button class="icon-btn" id="menuBtn" aria-label="Einstellungen">⋯</button></div>
+    </div>
+    <div id="banner"></div>
+    <input class="search" id="q" type="search" placeholder="Suchen: Was ist noch da?" autocomplete="off">
+    <div class="chips" id="filters" role="toolbar" aria-label="Lagerort filtern"></div>
+    <div id="alert"></div>
+    <div id="list" class="list"></div>
+  </div>
+  <div class="bar"><button class="primary" id="addBtn">+ Einlagern</button></div>
+</main>
+<div id="layer"></div>
+
+<script src="config.js"></script>
+<script src="products.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
