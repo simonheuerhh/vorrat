@@ -49,14 +49,12 @@ const today = () => iso(new Date());
 function addDays(s, n) { const [y, m, d] = s.split('-').map(Number); return iso(new Date(y, m - 1, d + Math.round(n))); }
 function diff(a, b) { const p = a.split('-').map(Number), q = b.split('-').map(Number); return Math.round((Date.UTC(q[0], q[1] - 1, q[2]) - Date.UTC(p[0], p[1] - 1, p[2])) / 864e5); }
 const fmtDate = s => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y.slice(2)}`; };
-function statusOf(it) {
-  const dl = diff(today(), it.expires); const ca = it.auto ? 'ca. ' : '';
-  if (dl < 0) return { cls: 'bad', dl, txt: dl === -1 ? 'seit gestern drüber' : `seit ${-dl} Tagen drüber` };
-  if (dl === 0) return { cls: 'soon', dl, txt: 'heute' };
-  if (dl === 1) return { cls: 'soon', dl, txt: 'morgen' };
-  if (dl <= 2) return { cls: 'soon', dl, txt: `${ca}${dl} Tage` };
-  if (dl <= 60) return { cls: 'ok', dl, txt: `${ca}${dl} Tage` };
-  return { cls: 'ok', dl, txt: `${ca}${Math.round(dl / 30)} Mon.` };
+function ageOf(it) {
+  const d = diff(it.added, today());
+  if (d <= 0) return 'heute eingelagert';
+  if (d === 1) return 'seit gestern';
+  if (d <= 60) return `seit ${d} Tagen`;
+  return `seit ${Math.round(d / 30)} Monaten`;
 }
 
 /* ---------- Eingabe: "4 Äpfel, 500g Hack, 2 Pck Nudeln, Milch" ---------- */
@@ -174,9 +172,7 @@ const setItems = list => { items = list; store.set(CACHE, items); render(); };
 
 /* ---------- Übersicht ---------- */
 function render() {
-  const t = today();
   const counts = { all: items.length }; ORDER.forEach(l => (counts[l] = items.filter(i => i.loc === l).length));
-  const soon = items.filter(i => diff(t, i.expires) <= 2).sort((a, b) => (a.expires < b.expires ? -1 : 1));
   $('meta').textContent = loaded ? `${items.length} Artikel` : 'Lade …';
 
   const banner = $('banner'); banner.replaceChildren();
@@ -187,15 +183,11 @@ function render() {
     h('button', { class: 'chip', 'aria-pressed': String(filter === 'all'), onclick: () => { filter = 'all'; render(); } }, 'Alle', h('span', { class: 'n' }, counts.all)),
     ...LOCS.map(l => h('button', { class: 'chip', 'aria-pressed': String(filter === l.id), onclick: () => { filter = l.id; render(); } }, dot(l.id), l.name, h('span', { class: 'n' }, counts[l.id]))));
 
-  const a = $('alert'); a.replaceChildren();
-  if (soon.length && !query) a.append(h('div', { class: 'alert' }, h('b', {}, `Bald prüfen (${soon.length})`),
-    h('div', { class: 'list' }, soon.slice(0, 12).map(i => h('button', { onclick: () => openDetail(i.id) }, `${i.name} · ${statusOf(i).txt}`)))));
-
   const list = $('list'); list.replaceChildren();
   if (!loaded) return;
   if (!items.length) {
     list.append(h('div', { class: 'empty' }, h('b', {}, 'Noch nichts eingelagert'),
-      h('span', {}, 'Tippe unten auf „Einlagern“ und schreib z. B. „4 Äpfel, Milch, Nudeln, 500g Hack“. Lagerort und Haltbarkeit schlägt die App selbst vor.')));
+      h('span', {}, 'Tippe unten auf „Einlagern“ und schreib z. B. „4 Äpfel, Milch, Nudeln, 500g Hack“. Den Lagerort schlägt die App selbst vor.')));
     return;
   }
   const q = norm(query);
@@ -205,7 +197,7 @@ function render() {
     return;
   }
   for (const l of ORDER) {
-    const g = vis.filter(i => i.loc === l).sort((a, b) => (a.expires < b.expires ? -1 : a.expires > b.expires ? 1 : a.name.localeCompare(b.name)));
+    const g = vis.filter(i => i.loc === l).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (!g.length) continue;
     list.append(h('section', { class: 'group' },
       h('h2', {}, dot(l), `${LOC[l].name} `, h('span', { class: 'count' }, `${LOC[l].sub} · ${g.length}`)),
@@ -213,13 +205,12 @@ function render() {
   }
 }
 function rowFor(it) {
-  const st = statusOf(it); const q = qtyLabel(it);
+  const q = qtyLabel(it);
   const canDec = it.qty != null && it.qty > 1 && !isMass(it.unit);
   return h('div', { class: 'row' },
     h('button', { class: 'main', onclick: () => openDetail(it.id) },
       h('span', { class: 'name' }, q ? `${q} ${it.name}` : it.name),
-      h('span', { class: 'sub' }, `seit ${fmtDate(it.added)}${it.warn ? ' · Lagerort ungünstig' : ''}`)),
-    h('span', { class: `pill ${st.cls}` }, st.txt),
+      h('span', { class: 'sub' }, ageOf(it))),
     h('button', { class: 'use', 'aria-label': canDec ? `Eins von ${it.name} verbraucht` : `${it.name} verbraucht`, onclick: () => (canDec ? changeQty(it, -1) : consume(it)) }, canDec ? '−1' : 'weg'));
 }
 
@@ -252,17 +243,7 @@ function changeQty(it, delta) {
   if (n <= 0) return consume(it);
   return patchItem(it, { qty: n });
 }
-function moveTo(it, loc) {
-  const p = BYNAME[it.product] || UNKNOWN; const t = today();
-  const left = Math.max(0, diff(t, it.expires));
-  const oldTotal = daysFor(p, it.loc).d || 1;
-  const nd = daysFor(p, loc);
-  const n = { loc, warn: nd.warn };
-  if (loc === 'f') { n.frac = Math.min(1, left / oldTotal); n.expires = addDays(t, nd.d); n.auto = true; }
-  else if (it.loc === 'f') { n.expires = addDays(t, Math.max(1, (it.frac ?? 0.5) * nd.d)); n.auto = true; n.frac = null; }
-  else if (it.auto) { n.expires = addDays(t, Math.min(1, left / oldTotal) * nd.d); }
-  return n;
-}
+const moveTo = (it, loc) => ({ loc });
 
 /* ---------- Toast ---------- */
 let toastTimer;
@@ -324,21 +305,18 @@ function openAdd() {
       const p = BYNAME[r.product] || UNKNOWN;
       const key = i + '|' + tok; const ov = overrides[key] || {};
       const loc = ov.loc || (forceLoc === 'auto' ? p.def : forceLoc);
-      const d = daysFor(p, loc);
-      return { ...r, loc, warn: d.warn, unknown: !r.product, added: t, expires: ov.expires || addDays(t, d.d), auto: !ov.expires, key };
+      return { ...r, loc, unknown: !r.product, added: t, key };
     }).filter(Boolean);
 
     favBox.replaceChildren(...favs.map(n => h('button', { class: 'chip fav', onclick: () => addFav(n) }, n)));
 
     prev.replaceChildren(...rows.map(r => h('div', { class: 'prow' },
       h('span', { class: 'pname' }, (qtyLabel(r) ? qtyLabel(r) + ' ' : '') + r.name),
-      h('span', { class: 'hint' }, (r.auto ? 'ca. ' : '') + fmtDate(r.expires)),
+      h('span', {}),
       h('div', { class: 'ctrl' },
         h('select', { class: 'sel', 'aria-label': `Lagerort für ${r.name}`, onchange: e => { overrides[r.key] = { loc: e.target.value }; build(); } },
           LOCS.map(l => h('option', { value: l.id, selected: l.id === r.loc }, l.name))),
-        h('input', { class: 'date', type: 'date', value: r.expires, 'aria-label': `Haltbar bis für ${r.name}`, onchange: e => { if (e.target.value) { overrides[r.key] = { loc: r.loc, expires: e.target.value }; build(); } } }),
-        r.unknown && h('span', { class: 'flag' }, 'unbekannt · Schätzung prüfen'),
-        !r.unknown && r.warn && h('span', { class: 'flag' }, 'Lagerort ungünstig')))));
+        r.unknown && h('span', { class: 'flag' }, 'unbekannt · Ort prüfen')))));
     prev.hidden = !rows.length;
     btn.disabled = !rows.length; btn.textContent = rows.length ? `${rows.length} Artikel einlagern` : 'Einlagern';
 
@@ -360,7 +338,7 @@ function openAdd() {
   }
   async function submit() {
     btn.disabled = true; btn.textContent = 'Speichere …';
-    const payload = rows.map(r => ({ id: uid(), name: r.name, product: r.product, qty: r.qty, unit: r.unit, loc: r.loc, added: r.added, expires: r.expires, auto: r.auto, warn: r.warn }));
+    const payload = rows.map(r => ({ id: uid(), name: r.name, product: r.product, qty: r.qty, unit: r.unit, loc: r.loc, added: r.added, expires: r.added, auto: true, warn: false }));
     try {
       const saved = await api.insert(payload);
       const ids = new Set(items.map(i => i.id));
@@ -380,7 +358,6 @@ function openAdd() {
 /* ---------- Details eines Artikels ---------- */
 function openDetail(id) {
   const it = items.find(i => i.id === id); if (!it) return;
-  const st = statusOf(it);
   const step = isMass(it.unit) && it.qty >= 100 ? 100 : 1;
   let close;
   close = openSheet((qtyLabel(it) ? qtyLabel(it) + ' ' : '') + it.name, [
@@ -394,11 +371,7 @@ function openDetail(id) {
         if (l.id === it.loc) return;
         close(); patchItem(it, moveTo(it, l.id)); toast(`${it.name} → ${l.name}`);
       } }, dot(l.id), l.name)))),
-    h('div', { class: 'field' }, h('span', { class: 'label' }, 'Haltbar bis'),
-      h('input', { class: 'date', type: 'date', value: it.expires, onchange: e => { if (!e.target.value) return; close(); patchItem(it, { expires: e.target.value, auto: false }); } }),
-      h('span', { class: 'hint' }, it.auto ? `Geschätzt (${st.txt}). Trag das MHD ein, wenn du es genau weißt.` : `Von euch eingetragen (${st.txt}).`)),
-    h('div', { class: 'kv' }, h('span', {}, 'Eingelagert'), h('span', {}, fmtDate(it.added))),
-    it.warn && h('div', { class: 'kv' }, h('span', {}, 'Hinweis'), h('span', {}, 'Dieser Lagerort ist für das Produkt ungünstig.')),
+    h('div', { class: 'kv' }, h('span', {}, 'Eingelagert'), h('span', {}, `${fmtDate(it.added)} (${ageOf(it)})`)),
   ], [h('button', { class: 'danger', onclick: () => { close(); consume(it); } }, 'Verbraucht / weg')]);
 }
 

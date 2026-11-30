@@ -1,4 +1,5 @@
-// Produktliste mit Haltbarkeit in Tagen je Lagerort.
+// Produktliste: Name, Suchbegriffe und Standard-Lagerort.
+// (Die Tageswerte stammen aus einer früheren Version mit Haltbarkeit und werden derzeit nicht angezeigt.)
 // Format pro Zeile:  Name | Suchbegriffe (Komma) | Standard-Lagerort | Kühlschrank,Gefrierfach,Regal,Schrank
 // Lagerorte: k = Kühlschrank (Keller), f = Kühlfach/Gefrierfach (Keller), r = Regal (Keller), s = Aufbewahrungsschrank
 // "-" = für diesen Ort nicht geeignet. Werte sind Faustregeln, keine Garantie.
