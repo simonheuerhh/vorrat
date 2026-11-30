@@ -221,8 +221,11 @@ function errText(e) {
   return 'Speichern hat nicht geklappt. Bitte nochmal versuchen.';
 }
 async function reload() {
-  try { setItems(await api.list()); offline = false; loaded = true; render(); }
-  catch (e) { offline = true; loaded = true; render(); }
+  let list;
+  try { list = await api.list(); offline = false; }
+  catch (e) { offline = true; }
+  loaded = true;
+  if (list) setItems(list); else render();
 }
 async function patchItem(it, patch) {
   setItems(items.map(i => (i.id === it.id ? { ...i, ...patch } : i)));
